@@ -2,31 +2,17 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { authConfig } from "@/lib/auth.config";
 
-declare module "next-auth" {
-  interface Session {
-    user: {
-      id: string;
-      role: "USER" | "ADMIN";
-      name?: string | null;
-      email?: string | null;
-    };
-  }
-  interface User {
-    role?: "USER" | "ADMIN";
-  }
-}
-
-declare module "@auth/core/jwt" {
-  interface JWT {
-    id: string;
-    role: "USER" | "ADMIN";
-  }
-}
-
+/**
+ * Node-only half of the auth setup: the shared edge-safe config plus the
+ * Credentials provider, which needs bcrypt and a database round-trip.
+ *
+ * Import this from server components, route handlers and server actions.
+ * Do NOT import it from middleware — see the note in lib/auth.config.ts.
+ */
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: "jwt" },
-  pages: { signIn: "/login" },
+  ...authConfig,
   providers: [
     Credentials({
       name: "Credentials",
@@ -49,18 +35,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
-  callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id!;
-        token.role = user.role ?? "USER";
-      }
-      return token;
-    },
-    async session({ session, token }) {
-      session.user.id = token.id;
-      session.user.role = token.role;
-      return session;
-    },
-  },
 });
